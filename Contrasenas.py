@@ -1,5 +1,5 @@
 
-import json, re
+import json, re, bcrypt
 
 def check_password(user:str,password:str):
     #Control de errores
@@ -13,7 +13,7 @@ def check_password(user:str,password:str):
     with open("passwords.json", "r", encoding="utf-8") as f:
         file = json.load(f)
     if user in file:
-        return file[user] == password
+        return bcrypt.checkpw(password.encode("utf-8"),file[user].encode("utf-8"))
     return False
 
 def create_user(user, password):
@@ -29,10 +29,12 @@ def create_user(user, password):
     if user in file:
         raise ValueError("El usuario ya existe.")
     #Cuerpo de la funcion
-    file[user] = password
+    password_bytes = password.encode("utf-8")
+    hashed = bcrypt.hashpw(password_bytes, bcrypt.gensalt())
+    file[user] = hashed.decode("utf-8")
     with open("passwords.json", "w", encoding="utf-8") as f:
         json.dump(file, f, indent=4)
-        
+
 if __name__ == "__main__":
-    create_user("00003", "Hola")
-    print(check_password("00001","Hola"))
+    #create_user("00003", "Hola")
+    print(check_password("00003","Hola"))

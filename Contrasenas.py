@@ -1,7 +1,7 @@
 
 import sqlite3, re, bcrypt
 
-DB = "passwords.db"
+DB = "DataBase.db"
 
 # Conexión con la base de datos
 def get_connection():

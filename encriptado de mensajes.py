@@ -1,5 +1,5 @@
 
-import os   
+import os, json, sqlite3
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import rsa, padding
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
@@ -18,17 +18,18 @@ rsa_padding = padding.OAEP(
     algorithm=hashes.SHA256(),
     label=None
 )
+#Base de datos
+DB = DataBase.db
 
 
-
-"""Pasos: concectar con un tren si existe (comprobarlo, eso luego)
-la terminal genera una clave simetrica, la cifra con la clave pública del tren, 
-el tren la descifra con su clave privada y la usa para cifrar 
-la información de vuelta"""
+"""Pasos: Recuperar billetes (comprobarlo, eso luego)
+la terminal genera una clave simetrica, la cifra con la clave pública de "unos servidores centrales", 
+los servidores la descifra con su clave privada y la usa para cifrar 
+la información de los billetes de vuelta"""
 
 """Lado de la interfaz"""
-#Conexión con un tren
-def connection(id: str):
+#Recuperar un billete
+def connection(name: str):
     #Crear clave simética
     simetryc_key = AESGCM.generate_key(bit_length=128)
     #Encriptar Clave simétrica
@@ -40,7 +41,7 @@ def connection(id: str):
     return mensaje.decode("utf-8")
 
 """Lado del tren"""
-def tren(clave_cifrada):
+def billete(clave_cifrada):
     #Desencriptar la clave simétrica
     simetryc_key = private_key.decrypt(clave_cifrada, rsa_padding)
     #Conexion simetrica establecida

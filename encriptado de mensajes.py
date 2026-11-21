@@ -1,15 +1,24 @@
 
-import os, json, sqlite3
+import os, json, sqlite3, logging
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import rsa, padding
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
+#Configuración de los logs
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(message)s",
+    datefmt="%H:%M:%S"
+)
+# Generación de claves (Servidores centrales)
+RSA_KEY_SIZE = 2048
+AES_KEY_BITS = 128
 
 #Generación de claves
 private_key = rsa.generate_private_key(
 public_exponent = 65537,
-key_size = 2048
+key_size = RSA_KEY_SIZE
 )
 public_key = private_key.public_key()
 
@@ -49,7 +58,7 @@ def iniciar_db():
                     VALUES (?, ?, ?, ?, ?)
                 """, datos_prueba)
     except sqlite3.Error:
-        print("Error al inicializar la base de datos.")
+        logging.error("Error al inicializar la base de datos.")
 
 
 """Pasos: Recuperar billetes (comprobarlo, eso luego)
@@ -61,34 +70,39 @@ la información de los billetes de vuelta"""
 #Recuperar un billete
 def connection(name: str):
     if not name or not name.strip():
-        print("Error: Debes introducir un nombre de usuario válido.")
+        logging.warning("[Cliente]Error: Nombre de cliente no válido.")
         return []
     try:
         #Crear clave simética
-        simetryc_key = AESGCM.generate_key(bit_length=128)
+        simetryc_key = AESGCM.generate_key(bit_length=AES_KEY_BITS)
+        logging.info(f"[Cliente]Clave simétrica efímera generada (AES-{AES_KEY_BITS}).")
         #Encriptar Clave simétrica
         clave_cifrada = public_key.encrypt(simetryc_key, rsa_padding)
+        logging.info(f"[Cliente]Clave simétrica cifrada con RSA-{RSA_KEY_SIZE} (OAEP-SHA256).")
+        #Consultar al servidor
         nonce, informacion = servidor_billetes(clave_cifrada, name.strip())
         #Desencriptar la información recibida
         descifrador = AESGCM(simetryc_key)
         mensaje = descifrador.decrypt(nonce, informacion, None)
+        logging.info(f"[Cliente]Integridad y autenticidad verificadas (Tag AES-{AES_KEY_BITS}-GCM válido).")
         respuesta = json.loads(mensaje.decode("utf-8"))
         #Interpretar la respuesta del servidor
         status = respuesta.get("status")
         if status == "ok":
             return respuesta.get("billetes", [])
         elif status == "vacio":
-            print(f"Aviso: {respuesta.get('mensaje')}")
+            logging.info(f"[Cliente]Aviso del servidor: {respuesta.get('mensaje')}")
             return []
         else:
-            print(f"Error del servidor: {respuesta.get('mensaje', 'Error desconocido')}")
+            logging.error(f"[Cliente]Error del servidor: {respuesta.get('mensaje', 'Error desconocido')}")
             return []
     
     except InvalidTag:
-        print("Los datos recibidos están corruptos o fueron alterados.")
+        logging.critical(f"[CLIENTE] FALLO DE AUTENTICACIÓN (AES-{AES_KEY_BITS}-GCM): "
+            "La etiqueta MAC no coincide. Mensaje manipulado o clave incorrecta.")
         return []
     except Exception:
-        print("Error inesperado en la conexión.")
+        logging.error("[Cliente]Error inesperado en la conexión.")
         return []
 
 """Lado de los servidores centrales"""
@@ -96,6 +110,7 @@ def servidor_billetes(clave_cifrada: bytes, nombre_cliente: str):
     #Desencriptar la clave simétrica
     try:
         simetryc_key = private_key.decrypt(clave_cifrada, rsa_padding)
+        logging.info(f"[SERVIDOR] Clave de sesión descifrada con RSA-{RSA_KEY_SIZE} (OAEP-SHA256).")
     except ValueError:
         raise("Fallo al descifrar la clave simétrica del cliente.")
     #Consultar los billetes en la base de datos
@@ -134,7 +149,8 @@ def servidor_billetes(clave_cifrada: bytes, nombre_cliente: str):
     cifrador = AESGCM(simetryc_key)
     nonce = os.urandom(12)
     encriptado = cifrador.encrypt(nonce, message, None)
-    return nonce, encriptado#La forma de enviar el nonce me parece insegura
+    logging.info(f"[SERVIDOR] Respuesta cifrada y etiqueta de autenticación generada (AES-{AES_KEY_BITS}-GCM).")
+    return nonce, encriptado 
 
 if __name__ == "__main__":
     iniciar_db()

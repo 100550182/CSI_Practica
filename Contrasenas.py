@@ -18,8 +18,6 @@ def check_password(user: str, password: str):
     # Control de errores
     if type(user) != str:
         raise ValueError("Exprese el usuario como un string")
-    if not re.fullmatch(r"[0-9]{6}", user):
-        raise ValueError("El usuario debe ser un número de 5 cifras")
     if type(password) != str:
         raise ValueError("Exprese la contraseña como un string")
     
@@ -37,8 +35,6 @@ def create_user(user: str, password: str):
     # Control de errores
     if type(user) != str:
         raise ValueError("Exprese el usuario como un string")
-    if not re.fullmatch(r"[0-9]{6}", user):
-        raise ValueError("El usuario debe ser un número de 6 cifras")
     
     if type(password) != str:
         raise ValueError("Exprese la contraseña como un string")

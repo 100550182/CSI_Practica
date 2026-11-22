@@ -38,25 +38,26 @@ def iniciar_db():
             cursor.execute("""
                 CREATE TABLE IF NOT EXISTS billetes (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    nombre TEXT,
+                    id_usuario CHAR(6) NOT NULL,
                     hora_salida TEXT,
                     origen TEXT,
                     destino TEXT,
-                    duracion TEXT
+                    duracion TEXT,
+                    firma BLOB
                 )
             """)
             # Insertamos datos de prueba solo si la tabla está vacía
             cursor.execute("SELECT COUNT(*) FROM billetes")
             if cursor.fetchone()[0] == 0:
                 datos_prueba = [
-                    ("Ana", "08:30", "Madrid", "Barcelona", "2h 30m"),
-                    ("Ana", "18:15", "Barcelona", "Valencia", "3h 05m"),
-                    ("Carlos", "10:00", "Sevilla", "Madrid", "2h 45m")
+                    ("000003", "08:30", "Madrid", "Barcelona", "2h 30m"),
+                    ("000003", "18:15", "Barcelona", "Valencia", "3h 05m"),
+                    ("000004", "10:00", "Sevilla", "Madrid", "2h 45m")
                 ]
                 cursor.executemany("""
-                    INSERT INTO billetes (nombre, hora_salida, origen, destino, duracion)
+                    INSERT INTO billetes (id_usuario, hora_salida, origen, destino, duracion)
                     VALUES (?, ?, ?, ?, ?)
-                """, datos_prueba)
+                """, datos_prueba)  #La inserción tiene que pasar por la función de firma para que la columna "firma" tenga valor (se hace en el apartado 4)
     except sqlite3.Error:
         logging.error("Error al inicializar la base de datos.")
 
@@ -112,7 +113,8 @@ def servidor_billetes(clave_cifrada: bytes, nombre_cliente: str):
         simetryc_key = private_key.decrypt(clave_cifrada, rsa_padding)
         logging.info(f"[SERVIDOR] Clave de sesión descifrada con RSA-{RSA_KEY_SIZE} (OAEP-SHA256).")
     except ValueError:
-        raise("Fallo al descifrar la clave simétrica del cliente.")
+        raise ValueError("Fallo al descifrar la clave simétrica del cliente.")
+    
     #Consultar los billetes en la base de datos
     try:
         with sqlite3.connect(DB) as conn:
@@ -120,12 +122,19 @@ def servidor_billetes(clave_cifrada: bytes, nombre_cliente: str):
             cursor = conn.cursor()
             #Obtener todos los billetes de un usuario concreto
             cursor.execute("""
-                SELECT nombre, hora_salida, origen, destino, duracion 
+                SELECT id, id_usuario, hora_salida, origen, destino, duracion, firma
                 FROM billetes 
-                WHERE nombre = ?
-            """, (nombre_cliente,))
+                WHERE id_usuario = ?
+                """, (nombre_cliente,))
+            
             #Convertir las filas de sqlite en una lista de diccionarios
-            lista_billetes = [dict(fila) for fila in cursor.fetchall()]
+            lista_billetes = []
+            for fila in cursor.fetchall():
+                b = dict(fila)
+                # La firma son bytes y JSON no los admite: la pasamos a hexadecimal
+                b["firma"] = b["firma"].hex() if b["firma"] else None
+                lista_billetes.append(b)
+
             #Preparar la respuesta del servidor
             if not lista_billetes:
                 payload = {
@@ -137,12 +146,13 @@ def servidor_billetes(clave_cifrada: bytes, nombre_cliente: str):
                     "status":"ok",
                     "billetes":lista_billetes
                 }
-        conn.close()
+            conn.close()
     except sqlite3.Error:
         payload = {
             "status":"error",
             "mensaje": "Error interno al consultar la base de datos."
         }
+
     #Serializar la lista en un json de bytes para cifrar
     message = json.dumps(payload).encode("utf-8")
     #Conexion simetrica establecida
@@ -155,12 +165,12 @@ def servidor_billetes(clave_cifrada: bytes, nombre_cliente: str):
 if __name__ == "__main__":
     iniciar_db()
     
-    print("--- Prueba 1: Cliente existente (sensible a mayúsculas) ---")
-    for b in connection("Ana"):
+    print("--- Prueba 1: Cliente existente ---")
+    for b in connection("000003"):
         print(f" - {b['origen']} -> {b['destino']} | Salida: {b['hora_salida']} ({b['duracion']})")
         
     print("\n--- Prueba 2: Cliente inexistente ---")
-    connection("Roberto")
+    connection("000005")
     
     print("\n--- Prueba 3: Nombre vacío ---")
     connection("   ")

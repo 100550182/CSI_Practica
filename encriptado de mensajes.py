@@ -77,16 +77,20 @@ def connection(name: str):
         #Crear clave simética
         simetryc_key = AESGCM.generate_key(bit_length=AES_KEY_BITS)
         logging.info(f"[Cliente]Clave simétrica efímera generada (AES-{AES_KEY_BITS}).")
+
         #Encriptar Clave simétrica
         clave_cifrada = public_key.encrypt(simetryc_key, rsa_padding)
         logging.info(f"[Cliente]Clave simétrica cifrada con RSA-{RSA_KEY_SIZE} (OAEP-SHA256).")
+
         #Consultar al servidor
         nonce, informacion = servidor_billetes(clave_cifrada, name.strip())
+
         #Desencriptar la información recibida
         descifrador = AESGCM(simetryc_key)
         mensaje = descifrador.decrypt(nonce, informacion, None)
         logging.info(f"[Cliente]Integridad y autenticidad verificadas (Tag AES-{AES_KEY_BITS}-GCM válido).")
         respuesta = json.loads(mensaje.decode("utf-8"))
+        
         #Interpretar la respuesta del servidor
         status = respuesta.get("status")
         if status == "ok":

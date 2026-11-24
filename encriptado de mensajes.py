@@ -15,6 +15,10 @@ logging.basicConfig(
 RSA_KEY_SIZE = 2048
 AES_KEY_BITS = 128
 
+#Rutas a claves de servidor
+PRIV_FILE = "clave_privada.pem"
+PUB_FILE = "clave_publica.pem"
+
 #Generación de claves
 private_key = rsa.generate_private_key(
 public_exponent = 65537,

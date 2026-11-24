@@ -28,6 +28,40 @@ rsa_padding = padding.OAEP(
     algorithm=hashes.SHA256(),
     label=None
 )
+#Funciones auxiliares criptográficas
+#===========================================================================
+#Lado del cliente
+def cliente_preparar_sesion(public_key):
+    #Generar la clave simétrica de la conexion
+    simetryc_key = AESGCM.generate_key(bit_length=AES_KEY_BITS)
+    logging.info(f"[Cliente]Clave simétrica efímera generada (AES-{AES_KEY_BITS}).")
+    #Encriptar la clave simétrica con la clave publica del servidor
+    clave_cifrada = public_key.encrypt(simetryc_key, rsa_padding)
+    logging.info(f"[Cliente]Clave simétrica cifrada con RSA-{RSA_KEY_SIZE} (OAEP-SHA256).")
+    return simetryc_key, clave_cifrada
+
+def cliente_descifrar(simetric_key: bytes, nonce: bytes, datos_cifrados: bytes):
+    #Verificar el MAC y descifrar los datos
+    descifrador = AESGCM(simetric_key)
+    mensaje = descifrador.decrypt(nonce, datos_cifrados, None)
+    logging.info(f"[Cliente]Integridad y autenticidad verificadas (Tag AES-{AES_KEY_BITS}-GCM válido).")
+    return mensaje
+
+#Lado del servidor
+def abrir_sesion_servidor(private_key, clave_cifrada: bytes):
+    #Se descifra la clave simétrica utilizando la clave privada del servidor
+    simetryc_key = private_key.decrypt(clave_cifrada, rsa_padding)
+    logging.info(f"[SERVIDOR] Clave de sesión descifrada con RSA-{RSA_KEY_SIZE} (OAEP-SHA256).")
+    return simetryc_key
+
+def servidor_cifra_respuesta(simetric_key: bytes, mensaje: bytes):
+    #Cifrar los datos y autenticarlos mediante la clave simetrica
+    cifrador = AESGCM(simetric_key)
+    nonce = os.urandom(12)
+    encriptado = cifrador.encrypt(nonce, mensaje, None)
+    logging.info(f"[SERVIDOR] Respuesta cifrada y etiqueta de autenticación generada (AES-{AES_KEY_BITS}-GCM).")
+    return nonce, encriptado 
+#============================================================================
 #Base de datos
 DB = "DataBase.db"
 def iniciar_db():
@@ -74,21 +108,14 @@ def connection(name: str):
         logging.warning("[Cliente]Error: Nombre de cliente no válido.")
         return []
     try:
-        #Crear clave simética
-        simetryc_key = AESGCM.generate_key(bit_length=AES_KEY_BITS)
-        logging.info(f"[Cliente]Clave simétrica efímera generada (AES-{AES_KEY_BITS}).")
-
-        #Encriptar Clave simétrica
-        clave_cifrada = public_key.encrypt(simetryc_key, rsa_padding)
-        logging.info(f"[Cliente]Clave simétrica cifrada con RSA-{RSA_KEY_SIZE} (OAEP-SHA256).")
+        #Preparar la criptografía de la sesión
+        symetric_key, clave_cifrada = cliente_preparar_sesion(public_key)   
 
         #Consultar al servidor
         nonce, informacion = servidor_billetes(clave_cifrada, name.strip())
 
         #Desencriptar la información recibida
-        descifrador = AESGCM(simetryc_key)
-        mensaje = descifrador.decrypt(nonce, informacion, None)
-        logging.info(f"[Cliente]Integridad y autenticidad verificadas (Tag AES-{AES_KEY_BITS}-GCM válido).")
+        mensaje = cliente_descifrar(symetric_key, nonce, informacion)
         respuesta = json.loads(mensaje.decode("utf-8"))
         
         #Interpretar la respuesta del servidor
@@ -114,8 +141,7 @@ def connection(name: str):
 def servidor_billetes(clave_cifrada: bytes, nombre_cliente: str):
     #Desencriptar la clave simétrica
     try:
-        simetryc_key = private_key.decrypt(clave_cifrada, rsa_padding)
-        logging.info(f"[SERVIDOR] Clave de sesión descifrada con RSA-{RSA_KEY_SIZE} (OAEP-SHA256).")
+        simetryc_key = abrir_sesion_servidor(private_key, clave_cifrada)
     except ValueError:
         raise ValueError("Fallo al descifrar la clave simétrica del cliente.")
     
@@ -159,12 +185,8 @@ def servidor_billetes(clave_cifrada: bytes, nombre_cliente: str):
 
     #Serializar la lista en un json de bytes para cifrar
     message = json.dumps(payload).encode("utf-8")
-    #Conexion simetrica establecida
-    cifrador = AESGCM(simetryc_key)
-    nonce = os.urandom(12)
-    encriptado = cifrador.encrypt(nonce, message, None)
-    logging.info(f"[SERVIDOR] Respuesta cifrada y etiqueta de autenticación generada (AES-{AES_KEY_BITS}-GCM).")
-    return nonce, encriptado 
+    #Cifrar respuesta antes de devolverla
+    return servidor_cifra_respuesta(simetryc_key, message)
 
 if __name__ == "__main__":
     iniciar_db()

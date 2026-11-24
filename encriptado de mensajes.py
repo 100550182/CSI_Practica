@@ -1,7 +1,7 @@
 
 import os, json, sqlite3, logging
 from cryptography.exceptions import InvalidTag
-from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import rsa, padding
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
@@ -15,16 +15,57 @@ logging.basicConfig(
 RSA_KEY_SIZE = 2048
 AES_KEY_BITS = 128
 
+#Gestion y almacenamiento de claves
+#=======================================================================
 #Rutas a claves de servidor
 PRIV_FILE = "clave_privada.pem"
 PUB_FILE = "clave_publica.pem"
+#Contraseña para la clave privada
+KEY_PASSWORD = b"ClaveMaestraServidor2026!"
 
-#Generación de claves
-private_key = rsa.generate_private_key(
-public_exponent = 65537,
-key_size = RSA_KEY_SIZE
-)
-public_key = private_key.public_key()
+def iniciar_claves_servidor():
+    if os.path.exists(PRIV_FILE) and os.path.exists(PUB_FILE):
+        logging.info("[CLAVES] Par de claves RSA encontrado en disco.")
+        return
+    logging.info(f"[CLAVES] Generando nuevo par de claves RSA-{RSA_KEY_SIZE}...")
+
+    private_key = rsa.generate_private_key(
+    public_exponent = 65537,
+    key_size = RSA_KEY_SIZE
+    )
+    public_key = private_key.public_key()
+    #Serializar y guardar la clave privada
+    pem_priv = private_key.private_bytes(
+        encoding=serialization.Encoding.PEM,
+        format=serialization.PrivateFormat.PKCS8,
+        encryption_algorithm=serialization.BestAvailableEncryption(KEY_PASSWORD)
+    )
+    with open(PRIV_FILE, "wb") as f:
+        f.write(pem_priv)
+    #Serializar y guardar la clave pública 
+    pem_pub = public_key.public_bytes(
+        encoding=serialization.Encoding.PEM,
+        format=serialization.PublicFormat.SubjectPublicKeyInfo
+    )
+    with open(PUB_FILE, "wb") as f:
+        f.write(pem_pub)
+
+    logging.info(f"[CLAVES] Claves guardadas: '{PRIV_FILE}' (cifrada) y '{PUB_FILE}'.")
+
+def cargar_clave_privada():
+    #El servidor puede descifrar su clave privada usando su contraseña
+    with open(PRIV_FILE, "rb") as f:
+        return serialization.load_pem_private_key(
+            f.read(),
+            password=KEY_PASSWORD
+        )
+    
+def cargar_clave_publica():
+    #Cualquier cliente puede acceder a la clave publica
+    with open(PUB_FILE, "rb") as f:
+        return serialization.load_pem_public_key(f.read())
+
+#=======================================================================
 
 #Esquema de padding para RSA, (OAEP)
 rsa_padding = padding.OAEP(
@@ -113,6 +154,7 @@ def connection(name: str):
         return []
     try:
         #Preparar la criptografía de la sesión
+        public_key = cargar_clave_publica()
         symetric_key, clave_cifrada = cliente_preparar_sesion(public_key)   
 
         #Consultar al servidor
@@ -145,6 +187,7 @@ def connection(name: str):
 def servidor_billetes(clave_cifrada: bytes, nombre_cliente: str):
     #Desencriptar la clave simétrica
     try:
+        private_key = cargar_clave_privada()
         simetryc_key = abrir_sesion_servidor(private_key, clave_cifrada)
     except ValueError:
         raise ValueError("Fallo al descifrar la clave simétrica del cliente.")
@@ -180,7 +223,6 @@ def servidor_billetes(clave_cifrada: bytes, nombre_cliente: str):
                     "status":"ok",
                     "billetes":lista_billetes
                 }
-            conn.close()
     except sqlite3.Error:
         payload = {
             "status":"error",
@@ -194,7 +236,7 @@ def servidor_billetes(clave_cifrada: bytes, nombre_cliente: str):
 
 if __name__ == "__main__":
     iniciar_db()
-    
+    iniciar_claves_servidor()
     print("--- Prueba 1: Cliente existente ---")
     for b in connection("000003"):
         print(f" - {b['origen']} -> {b['destino']} | Salida: {b['hora_salida']} ({b['duracion']})")

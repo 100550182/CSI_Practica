@@ -55,4 +55,45 @@ def cargar_clave_publica_firma():
     with open(PUB_SIGN_FILE, "rb") as f:
         return serialization.load_pem_public_key(f.read())
 
-...
+def _serializar_billete(billete: dict) -> bytes:
+    """
+    Extrae los campos del billete y los serializa de forma determinista
+    (sort_keys=True) para que el hash sea idéntico al firmar y al verificar.
+    """
+    datos_canonicos = {
+        "id_usuario": str(billete["id_usuario"]),
+        "hora_salida": str(billete["hora_salida"]),
+        "origen": str(billete["origen"]),
+        "destino": str(billete["destino"]),
+        "duracion": str(billete["duracion"])
+    }
+    return json.dumps(datos_canonicos, sort_keys=True, separators=(",", ":")).encode("utf-8")
+
+
+def firmar_billete(billete: dict) -> bytes:
+    """Firma los datos de un billete con la clave privada ECDSA-P256 del servidor."""
+    private_key = cargar_clave_privada_firma()
+    payload = _serializar_billete(billete)
+    firma = private_key.sign(payload, ec.ECDSA(HASH_ALGO))
+    logging.info(f"[SERVIDOR-FIRMA] Billete firmado con ECDSA-P256 + SHA-256 (longitud firma: {len(firma)} bytes).")
+    return firma
+
+def verificar_billete(billete: dict, firma_bytes: bytes) -> bool:
+    """
+    Verifica la firma digital del billete con la clave pública del servidor.
+    Devuelve True si es auténtico, False si la firma es inválida o los datos fueron alterados.
+    """
+    if not firma_bytes:
+        logging.warning("[VERIFICADOR] Billete sin firma digital. Rechazado.")
+        return False
+
+    public_key = cargar_clave_publica_firma()
+    payload = _serializar_billete(billete)
+
+    try:
+        public_key.verify(firma_bytes, payload, ec.ECDSA(HASH_ALGO))
+        logging.info("[VERIFICADOR] Firma digital VÁLIDA (ECDSA-P256 + SHA-256). Billete auténtico.")
+        return True
+    except InvalidSignature:
+        logging.critical("[VERIFICADOR] ALERTA DE SEGURIDAD: Firma digital INVÁLIDA o billete manipulado.")
+        return False

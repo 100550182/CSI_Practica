@@ -4,6 +4,8 @@ from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import rsa, padding
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+#Para la firma
+from firma_billetes import iniciar_claves_firma, firmar_billete, verificar_billete
 
 #Configuración de los logs
 logging.basicConfig(
@@ -128,15 +130,24 @@ def iniciar_db():
             # Insertamos datos de prueba solo si la tabla está vacía
             cursor.execute("SELECT COUNT(*) FROM billetes")
             if cursor.fetchone()[0] == 0:
+                iniciar_claves_firma()  #Antes de insertar los datos de prueba, se inician las claves de firma
                 datos_prueba = [
                     ("000003", "08:30", "Madrid", "Barcelona", "2h 30m"),
                     ("000003", "18:15", "Barcelona", "Valencia", "3h 05m"),
                     ("000004", "10:00", "Sevilla", "Madrid", "2h 45m")
                 ]
-                cursor.executemany("""
-                    INSERT INTO billetes (id_usuario, hora_salida, origen, destino, duracion)
-                    VALUES (?, ?, ?, ?, ?)
-                """, datos_prueba)  #La inserción tiene que pasar por la función de firma para que la columna "firma" tenga valor (se hace en el apartado 4)
+                
+                for uid, hora, orig, dest, dur in datos_prueba:
+                    billete_dict = {
+                    "id_usuario": uid, "hora_salida": hora,
+                    "origen": orig, "destino": dest, "duracion": dur
+                    }
+                    firma = firmar_billete(billete_dict)    #La inserción pasa por la función de firma para que la columna "firma" tenga valor
+
+                    cursor.execute("""
+                        INSERT INTO billetes (id_usuario, hora_salida, origen, destino, duracion, firma)
+                        VALUES (?, ?, ?, ?, ?, ?)
+                    """, (uid, hora, orig, dest, dur, firma))
     except sqlite3.Error:
         logging.error("Error al inicializar la base de datos.")
 
@@ -166,8 +177,17 @@ def connection(name: str):
         
         #Interpretar la respuesta del servidor
         status = respuesta.get("status")
-        if status == "ok":
-            return respuesta.get("billetes", [])
+        if status == "ok":      # Verifica la firma de cada billete antes de aceptarlo
+            billetes_validos = []
+            for b in respuesta.get("billetes", []):
+                firma_hex = b.get("firma")
+                firma_bytes = bytes.fromhex(firma_hex) if firma_hex else b""
+                if verificar_billete(b, firma_bytes):
+                    billetes_validos.append(b)
+                else:
+                    logging.error(f"[Cliente] Billete ID {b.get('id')} descartado por firma inválida.")
+            return billetes_validos
+        
         elif status == "vacio":
             logging.info(f"[Cliente]Aviso del servidor: {respuesta.get('mensaje')}")
             return []
@@ -235,8 +255,10 @@ def servidor_billetes(clave_cifrada: bytes, nombre_cliente: str):
     return servidor_cifra_respuesta(simetryc_key, message)
 
 if __name__ == "__main__":
-    iniciar_db()
     iniciar_claves_servidor()
+    iniciar_claves_firma()
+    iniciar_db()
+    
     print("--- Prueba 1: Cliente existente ---")
     for b in connection("000003"):
         print(f" - {b['origen']} -> {b['destino']} | Salida: {b['hora_salida']} ({b['duracion']})")

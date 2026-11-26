@@ -12,9 +12,11 @@ HASH_ALGO = hashes.SHA256()
 PRIV_SIGN_FILE = "firma_privada.pem"
 PUB_SIGN_FILE = "firma_publica.pem"
 
+PRIV_SIGN_PASSWORD = "ClaveFirmaDevTemporal2026!"
+
 def _obtener_password_clave_firma() -> bytes:
     # Evita dejar contraseñas fijas en el código fuente
-    pwd = os.environ.get("TREN_SIGN_KEY_PWD", "ClaveFirmaDevTemporal2026!")
+    pwd = os.environ.get("TREN_SIGN_KEY_PWD", PRIV_SIGN_PASSWORD)
     return pwd.encode("utf-8")
 
 def iniciar_claves_firma():

@@ -1,6 +1,8 @@
 
-import os, json, sqlite3, logging
+import os, json, sqlite3, logging, datetime
+from cryptography import x509
 from cryptography.exceptions import InvalidTag
+from cryptography.x509.oid import NameOID
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import rsa, padding
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
@@ -17,13 +19,20 @@ logging.basicConfig(
 RSA_KEY_SIZE = 2048
 AES_KEY_BITS = 128
 
-#Gestion y almacenamiento de claves
-#=======================================================================
-#Rutas a claves de servidor
+#Rutas a los pem
 PRIV_FILE = "clave_privada.pem"
 PUB_FILE = "clave_publica.pem"
-#Contraseña para la clave privada
+CA_PRIV_FILE = "ca_privada.pem"
+CA_CERT_FILE = "ca_certificado.pem"
+SERVER_CERT_FILE = "servidor_certificado.pem"
+
+#Contraseña para las claves privadas
 KEY_PASSWORD = b"ClaveMaestraServidor2026!"
+CA_PASSWORD = b"ClaveMaestraCA2026!"
+
+#Gestion y almacenamiento de claves
+#=======================================================================
+
 
 def iniciar_claves_servidor():
     if os.path.exists(PRIV_FILE) and os.path.exists(PUB_FILE):
@@ -68,7 +77,69 @@ def cargar_clave_publica():
         return serialization.load_pem_public_key(f.read())
 
 #=======================================================================
+#Certificado de clave pública y PKI
+#=======================================================================
+def iniciar_pki():
+    #Generar el certificado autofirmado de la CA y el certificado del servidor
+    if os.path.exists(CA_CERT_FILE) and os.path.exists(SERVER_CERT_FILE):
+        logging.info("[PKI] Certificados de CA y Servidor encontrados en disco.")
+        return
 
+    logging.info("[PKI] Generando infraestructura de clave pública (CA + Certificado Servidor)...")
+
+    now = datetime.datetime.now(datetime.timezone.utc)
+    #Certificado de la CA
+    ca_key = rsa.generate_private_key(public_exponent=65537, key_size=RSA_KEY_SIZE)
+    ca_name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "CA Confiable")])
+    ca_cert = x509.CertificateBuilder().subject_name(
+        ca_name
+    ).issuer_name(
+        ca_name
+    ).public_key(
+        ca_key.public_key()
+    ).serial_number(
+        x509.random_serial_number()
+    ).not_valid_before(
+        now
+    ).not_valid_after(
+        now + datetime.timedelta(days=365)
+    ).add_extension(
+        x509.BasicConstraints(ca=True, path_length=None), critical=True
+    ).sign(ca_key, hashes.SHA256())
+
+    #Certificado del servidor
+    server_name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "Renfe.com")])
+    server_cert = x509.CertificateBuilder().subject_name(
+        server_name
+    ).issuer_name(
+        ca_cert.subject
+    ).public_key(
+        cargar_clave_publica()
+    ).serial_number(
+        x509.random_serial_number()
+    ).not_valid_before(
+        now
+    ).not_valid_after(
+        now + datetime.timedelta(days=365)
+    ).add_extension(
+        x509.BasicConstraints(ca=False, path_length=None), critical=True
+    ).add_extension(
+        x509.SubjectAlternativeName([x509.DNSName("Renfe.com")]), critical=False
+    ).sign(ca_key, hashes.SHA256())
+
+    #Guardar CA privada cifrada y ambos certificados PEM
+    with open(CA_PRIV_FILE, "wb") as f:
+        f.write(ca_key.private_bytes(
+            encoding=serialization.Encoding.PEM,
+            format=serialization.PrivateFormat.PKCS8,
+            encryption_algorithm=serialization.BestAvailableEncryption(CA_PASSWORD)
+        ))
+    with open(CA_CERT_FILE, "wb") as f:
+        f.write(ca_cert.public_bytes(serialization.Encoding.PEM))
+    with open(SERVER_CERT_FILE, "wb") as f:
+        f.write(server_cert.public_bytes(serialization.Encoding.PEM))
+    logging.info("[PKI] Certificados guardados correctamente en disco.")
+#========================================================================
 #Esquema de padding para RSA, (OAEP)
 rsa_padding = padding.OAEP(
     mgf=padding.MGF1(algorithm=hashes.SHA256()),
@@ -152,20 +223,39 @@ def iniciar_db():
         logging.error("Error al inicializar la base de datos.")
 
 
-"""Pasos: Recuperar billetes (comprobarlo, eso luego)
+"""Pasos: Recuperar billetes
 la terminal genera una clave simetrica, la cifra con la clave pública de "unos servidores centrales", 
 los servidores la descifra con su clave privada y la usa para cifrar 
 la información de los billetes de vuelta"""
 
 """Lado de la interfaz"""
 #Recuperar un billete
+def cliente_validar_certificado(dominio_esperado: str = "Renfe.com"):
+    #Cargar ambos certificados y validarlos, despues se devuleve la clave pública del servidor
+    with open(CA_CERT_FILE, "rb") as f:
+        ca_cert = x509.load_pem_x509_certificate(f.read())
+    with open(SERVER_CERT_FILE, "rb") as f:
+        server_cert = x509.load_pem_x509_certificate(f.read())
+    #Verificar que el certificado del servidor fue hecho por la CA
+    server_cert.verify_directly_issued_by(ca_cert)
+    #Verificar periodo de validez
+    now = datetime.datetime.now(datetime.timezone.utc)
+    if not (server_cert.not_valid_before_utc <= now <= server_cert.not_valid_after_utc):
+        raise ValueError("El certificado del servidor ha caducado o aún no es válido.")
+    #Verificar la identidad
+    cn = server_cert.subject.get_attributes_for_oid(NameOID.COMMON_NAME)[0].value
+    if cn != dominio_esperado:
+        raise ValueError(f"Identidad no coincide: esperado '{dominio_esperado}', recibido '{cn}'.")
+    
+    logging.info(f"[Cliente] Certificado X.509 de '{cn}' verificado contra '{CA_CERT_FILE}'.")
+    return server_cert.public_key()
 def connection(name: str):
     if not name or not name.strip():
         logging.warning("[Cliente]Error: Nombre de cliente no válido.")
         return []
     try:
         #Preparar la criptografía de la sesión
-        public_key = cargar_clave_publica()
+        public_key = cliente_validar_certificado("Renfe.com")
         symetric_key, clave_cifrada = cliente_preparar_sesion(public_key)   
 
         #Consultar al servidor
@@ -256,6 +346,7 @@ def servidor_billetes(clave_cifrada: bytes, nombre_cliente: str):
 
 if __name__ == "__main__":
     iniciar_claves_servidor()
+    iniciar_pki()
     iniciar_claves_firma()
     iniciar_db()
     

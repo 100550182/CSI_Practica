@@ -7,7 +7,7 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import rsa, padding
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 #Para la firma
-from firma_billetes import iniciar_claves_firma, firmar_billete, verificar_billete
+from firma_billetes import GestorClavesFirma, FirmadorBilletes
 
 #Configuración de los logs
 logging.basicConfig(
@@ -129,8 +129,11 @@ class ServidorBilletes:
         self.pub_file = pub_file
         self._password = password
 
+        self.gestor_firma = GestorClavesFirma()
+        self.firmador = FirmadorBilletes(self.gestor_firma)
+
         self._iniciar_claves()
-        iniciar_claves_firma()
+        self.gestor_firma.inicializar()
         self._iniciar_db()  
 
     def _iniciar_claves(self):
@@ -189,7 +192,6 @@ class ServidorBilletes:
                 # Insertamos datos de prueba solo si la tabla está vacía
                 cursor.execute("SELECT COUNT(*) FROM billetes")
                 if cursor.fetchone()[0] == 0:
-                    iniciar_claves_firma()  #Antes de insertar los datos de prueba, se inician las claves de firma
                     datos_prueba = [
                         ("000003", "08:30", "Madrid", "Barcelona", "2h 30m"),
                         ("000003", "18:15", "Barcelona", "Valencia", "3h 05m"),
@@ -201,7 +203,7 @@ class ServidorBilletes:
                         "id_usuario": uid, "hora_salida": hora,
                         "origen": orig, "destino": dest, "duracion": dur
                         }
-                        firma = firmar_billete(billete_dict)    #La inserción pasa por la función de firma para que la columna "firma" tenga valor
+                        firma = self.firmador.firmar(billete_dict)  #La inserción pasa por la función de firma para que la columna "firma" tenga valor
 
                         cursor.execute("""
                             INSERT INTO billetes (id_usuario, hora_salida, origen, destino, duracion, firma)
@@ -289,6 +291,8 @@ class ClienteTerminal:
         self.server_cert_file = server_cert_file
         self.dominio_esperado = dominio_esperado
 
+        self.firmador = FirmadorBilletes()
+
     def _validar_certificado_servidor(self):
         #Cargar ambos certificados y validarlos para verificarlos
         with open(self.ca_cert_file, "rb") as f:
@@ -350,7 +354,7 @@ class ClienteTerminal:
                 for b in respuesta.get("billetes", []):
                     firma_hex = b.get("firma")
                     firma_bytes = bytes.fromhex(firma_hex) if firma_hex else b""
-                    if verificar_billete(b, firma_bytes):
+                    if self.firmador.verificar(b, firma_bytes):
                         billetes_validos.append(b)
                     else:
                         logging.error(f"[Cliente] Billete ID {b.get('id')} descartado por firma inválida.")
@@ -371,7 +375,7 @@ class ClienteTerminal:
             return []
         except Exception:
             logging.error("[Cliente]Error inesperado en la conexión.")
-            return []    
+            return []
 
 if __name__ == "__main__":
     # 1. Inicializar entidades

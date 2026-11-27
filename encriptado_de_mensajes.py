@@ -190,7 +190,21 @@ class ServidorBilletes:
         #Serializar la lista en un json de bytes para cifrar
         message = json.dumps(payload).encode("utf-8")
         #Cifrar respuesta antes de devolverla
-        return self._cifrar_respuesta(simetryc_key, message)    
+        return self._cifrar_respuesta(simetryc_key, message) 
+       
+    def borrar_billetes_usuario(self, id_usuario: str):
+        """Eliminar todos los billetes de un usuario si ese se da de baja"""
+        try:
+            with sqlite3.connect(self.db_file) as conn:
+                cursor = conn.cursor()
+                cursor.execute("DELETE FROM billetes WHERE id_usuario = ?", (id_usuario,))
+                borrados = cursor.rowcount
+            logging.info(f"[SERVIDOR-BD] Se han eliminado {borrados} billete(s) del usuario '{id_usuario}'.")
+            return True
+        except sqlite3.Error as e:
+            logging.error(f"[SERVIDOR-BD] Error al eliminar los billetes de '{id_usuario}': {e}")
+            return False
+        
 #=============================================================================================
 #Clase cliente
 #=============================================================================================

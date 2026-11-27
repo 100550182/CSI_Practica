@@ -11,6 +11,7 @@ class Color:
     ROJO = "\033[91m"
     VERDE = "\033[92m"
     AMARILLO = "\033[93m"
+    MORADO_CLARO = "\033[95m"
     CIAN = "\033[96m"
     NEGRITA = "\033[1m"
     RESET = "\033[0m"
@@ -48,7 +49,7 @@ def inicar_infraestructura():
 def menu_sesion_iniciada(usuario_id: str, auth: Autenticador, servidor: ServidorBilletes, cliente: ClienteTerminal):
     """Menú privado una vez que el usuario se ha autenticado con éxito."""
     while True:
-        print(f"\n=== ÁREA DE CLIENTE (Usuario: {usuario_id}) ===")
+        print(f"{Color.MORADO_CLARO}\n=== ÁREA DE CLIENTE (Usuario: {usuario_id}) ==={Color.RESET}")
         print("1. Consultar mis billetes")
         print("2. Cambiar mi contraseña")
         print("3. Eliminar mi cuenta")
@@ -73,12 +74,27 @@ def menu_sesion_iniciada(usuario_id: str, auth: Autenticador, servidor: Servidor
             else:
                 print("No se pudo cambiar la contraseña. Revisa los logs.")
         elif opcion == "3":
-            confirm_pwd = getpass.getpass("Introduce tu contraseña para confirmar la baja: ")
-            if auth.eliminar_cuenta(usuario_id, confirm_pwd):
-                print("Cuenta eliminada. Cerrando sesión...")
-                break
+            confirm_pwd = getpass.getpass("Introduce tu contraseña para continuar con la baja: ")
+            
+            #Validar identidad antes de pedir confirmación destructiva
+            if not auth.autenticar(usuario_id, confirm_pwd):
+                print(f"{Color.ROJO}Contraseña incorrecta. Operación cancelada.{Color.RESET}")
+                continue
+
+            # Aviso explícito y confirmación Sí/No
+            print(f"{Color.AMARILLO}ATENCIÓN: Si eliminas tu cuenta, también se borrarán permanentemente todos tus billetes asociados.{Color.RESET}")
+            confirmacion = input("¿Estás seguro de que deseas continuar? (s/n): ").strip().lower()
+
+            if confirmacion in ("s", "si", "sí"):
+                servidor.borrar_billetes_usuario(usuario_id)
+                if auth.eliminar_cuenta(usuario_id, confirm_pwd):
+                    print(f"{Color.VERDE}Cuenta y billetes eliminados correctamente. Cerrando sesión...{Color.RESET}")
+                    break
+                else:
+                    print(f"{Color.ROJO}No se pudo eliminar la cuenta.{Color.RESET}")
             else:
-                print("No se pudo eliminar la cuenta.")
+                print("Operación cancelada. Tu cuenta y tus billetes siguen activos.")
+
         elif opcion == "4":
             print("Sesión cerrada.")
             break
@@ -89,9 +105,9 @@ def main():
     servidor, cliente, auth = inicar_infraestructura()
     
     while True:
-        print("\n==========================================")
-        print("   SISTEMA FERROVIARIO SEGURO (AVE-CRYPT)     ")
-        print("==========================================")
+        print(f"{Color.MORADO_CLARO}\n=========================================={Color.RESET}")
+        print(f"{Color.MORADO_CLARO}   SISTEMA FERROVIARIO SEGURO (AVE-CRYPT)     {Color.RESET}")
+        print(f"{Color.MORADO_CLARO}=========================================={Color.RESET}")
         print("1. Iniciar sesión")
         print("2. Registrar nuevo usuario")
         print("3. Salir")
@@ -112,7 +128,7 @@ def main():
             if auth.autenticar(user_id, password):
                 menu_sesion_iniciada(user_id, auth, servidor, cliente)
             else:
-                print("Acceso denegado.")
+                print(f"{Color.ROJO}Acceso denegado.{Color.RESET}")
         elif opcion == "2":
             print("Requisitos: mínimo 8 caracteres, al menos 1 mayúscula y 1 número.")
             password = getpass.getpass("Elige una contraseña: ")
@@ -120,7 +136,7 @@ def main():
             if nuevo_id:
                 print(f"Registro completado. Tu ID asignado es: {nuevo_id}")
             else:
-                print("No se pudo completar el registro.")
+                print(f"{Color.ROJO}No se pudo completar el registro.{Color.RESET}")
         elif opcion == "3":
             print("Saliendo de la aplicación...")
             break

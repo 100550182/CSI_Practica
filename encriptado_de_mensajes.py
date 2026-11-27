@@ -35,7 +35,7 @@ class ServidorBilletes:
                  db_file: str = "DataBase.db",
                  priv_file: str = "clave_privada.pem",
                  pub_file: str = "clave_publica.pem",
-                 env_var: str = "Tren_SERVER_KEY_PWD", 
+                 env_var: str = "TREN_SERVER_KEY_PWD", 
                  default_password: bytes = "S3rv3r_M4st3r_K3y#2026!_RSA_R3nf3"
                  ):
         self.db_file = db_file

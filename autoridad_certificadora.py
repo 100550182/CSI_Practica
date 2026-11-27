@@ -15,14 +15,20 @@ logging.basicConfig(
 class AutoridadCertificadora:
     def __init__(self, 
                 priv_file: str = "ca_privada.pem", 
-                cert_file: str = "ca_certificado.pem", 
-                password: bytes = b"ClaveMaestraCA2026!",
+                cert_file: str = "ca_certificado.pem",
+                env_var: str = "TREN_CA_KEY_PWD", 
+                default_password: bytes = "C4_R00t_M4st3r_K3y#2026!_X509_R3nf3",
                 rsa_key_size: int = 2048):
         self.priv_file = priv_file
         self.cert_file = cert_file
-        self._password = password
+        self.env_var = env_var
+        self.default_password = default_password
         self.rsa_key_size = rsa_key_size
         self._iniciar_ca()
+
+    def _obtener_password(self):
+        pwd = os.environ.get(self.env_var, self.default_password)
+        return pwd.encode("utf-8")
 
     def _iniciar_ca(self):
         #Generar el certificado autofirmado de la CA o encontrarlo
@@ -57,7 +63,7 @@ class AutoridadCertificadora:
             f.write(ca_key.private_bytes(
                 encoding=serialization.Encoding.PEM,
                 format=serialization.PrivateFormat.PKCS8,
-                encryption_algorithm=serialization.BestAvailableEncryption(self._password)
+                encryption_algorithm=serialization.BestAvailableEncryption(self._obtener_password())
             ))
         with open(self.cert_file, "wb") as f:
             f.write(ca_cert.public_bytes(serialization.Encoding.PEM))
@@ -69,7 +75,7 @@ class AutoridadCertificadora:
             return
         #Cargar la clave privada y certificado de la CA, y la clave publica
         with open(self.priv_file, "rb") as f:
-            ca_key = serialization.load_pem_private_key(f.read(), password=self._password)
+            ca_key = serialization.load_pem_private_key(f.read(), password=self._obtener_password())
         with open(self.cert_file, "rb") as f:
             ca_cert = x509.load_pem_x509_certificate(f.read())
         with open(server_pub_file, "rb") as f:

@@ -34,13 +34,15 @@ class ServidorBilletes:
     def __init__(self,
                  db_file: str = "DataBase.db",
                  priv_file: str = "clave_privada.pem",
-                 pub_file: str = "clave_publica.pem", 
-                 password: bytes = b"ClaveMaestraServidor2026!"
+                 pub_file: str = "clave_publica.pem",
+                 env_var: str = "Tren_SERVER_KEY_PWD", 
+                 default_password: bytes = "S3rv3r_M4st3r_K3y#2026!_RSA_R3nf3"
                  ):
         self.db_file = db_file
         self.priv_file = priv_file
         self.pub_file = pub_file
-        self._password = password
+        self.env_var = env_var
+        self.default_password = default_password
 
         self.gestor_firma = GestorClavesFirma()
         self.firmador = FirmadorBilletes(self.gestor_firma)
@@ -48,6 +50,10 @@ class ServidorBilletes:
         self._iniciar_claves()
         self.gestor_firma.inicializar()
         self._iniciar_db()  
+
+    def _obtener_password(self):
+        pwd = os.environ.get(self.env_var, self.default_password)
+        return pwd.encode("utf-8")
 
     def _iniciar_claves(self):
         if os.path.exists(self.priv_file) and os.path.exists(self.pub_file):
@@ -65,7 +71,7 @@ class ServidorBilletes:
         pem_priv = private_key.private_bytes(
             encoding=serialization.Encoding.PEM,
             format=serialization.PrivateFormat.PKCS8,
-            encryption_algorithm=serialization.BestAvailableEncryption(self._password)
+            encryption_algorithm=serialization.BestAvailableEncryption(self._obtener_password())
         )
         with open(self.priv_file, "wb") as f:
             f.write(pem_priv)
@@ -84,7 +90,7 @@ class ServidorBilletes:
         with open(self.priv_file, "rb") as f:
             return serialization.load_pem_private_key(
                 f.read(),
-                password=self._password
+                password=self._obtener_password()
             )
     def _iniciar_db(self):
         try:

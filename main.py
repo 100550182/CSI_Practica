@@ -37,7 +37,7 @@ def inicar_infraestructura():
     """Arrancar la PKI, el servidor, la BD y asegurar usuarios de prueba para los billetes"""
     ca = AutoridadCertificadora()
     servidor = ServidorBilletes()
-    ca.emitir_certificado_servidor(servidor.pub_file, "servidor_certificado.pem","Renfe.com")
+    ca.emitir_certificado_servidor(servidor.pub_file, "servidor_certificado.pem","Avecrypt.com")
     cliente = ClienteTerminal()
     auth = Autenticador(db_path=servidor.db_file)
 

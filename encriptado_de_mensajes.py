@@ -212,7 +212,7 @@ class ClienteTerminal:
     def __init__(self,
                  ca_cert_file: str = "ca_certificado.pem",
                  server_cert_file: str = "servidor_certificado.pem",
-                 dominio_esperado: str = "Renfe.com"):
+                 dominio_esperado: str = "Avecrypt.com"):
         
         self.ca_cert_file = ca_cert_file
         self.server_cert_file = server_cert_file
@@ -308,7 +308,7 @@ if __name__ == "__main__":
     # 1. Inicializar entidades
     ca = AutoridadCertificadora()
     servidor = ServidorBilletes()
-    ca.emitir_certificado_servidor(servidor.pub_file, "servidor_certificado.pem", "Renfe.com")
+    ca.emitir_certificado_servidor(servidor.pub_file, "servidor_certificado.pem", "Avecrypt.com")
     cliente = ClienteTerminal()
 
     # 2. Ejecutar pruebas

@@ -63,7 +63,7 @@ class AutoridadCertificadora:
             f.write(ca_cert.public_bytes(serialization.Encoding.PEM))
 
 
-    def emitir_certificado_servidor(self, server_pub_file: str, server_cert_file: str, dominio: str = "Renfe.com"):
+    def emitir_certificado_servidor(self, server_pub_file: str, server_cert_file: str, dominio: str = "Avecrypt.com"):
         if os.path.exists(server_cert_file):
             logging.info(f"[PKI-CA] Certificado '{server_cert_file}' ya existe en disco.")
             return
@@ -93,7 +93,7 @@ class AutoridadCertificadora:
         ).add_extension(
             x509.BasicConstraints(ca=False, path_length=None), critical=True
         ).add_extension(
-            x509.SubjectAlternativeName([x509.DNSName("Renfe.com")]), critical=False
+            x509.SubjectAlternativeName([x509.DNSName("Avecrypt.com")]), critical=False
         ).sign(ca_key, hashes.SHA256())
 
         #Guardar el certificado PEM

@@ -19,7 +19,7 @@ class GestorClavesFirma:
         self,
         priv_file: str = "firma_privada.pem",
         pub_file: str = "firma_publica.pem",
-        curva: ec.EllipticCurve = ec.SECP256R1(),
+        curva: ec.EllipticCurve = ec.SECP256R1(),   #Utilizada en ECDSA
         env_var: str = "TREN_SIGN_KEY_PWD",
         default_pwd: str = "ClaveFirmaDevTemporal2026!",
     ):
@@ -49,7 +49,7 @@ class GestorClavesFirma:
             pem_priv = private_key.private_bytes(
                 encoding=serialization.Encoding.PEM,
                 format=serialization.PrivateFormat.PKCS8,
-                encryption_algorithm=serialization.BestAvailableEncryption(self._obtener_password()),
+                encryption_algorithm=serialization.BestAvailableEncryption(self._obtener_password()),   #Se encripta y almacena en disco
             )
             pem_pub = public_key.public_bytes(
                 encoding=serialization.Encoding.PEM,

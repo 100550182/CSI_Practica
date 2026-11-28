@@ -119,10 +119,6 @@ def main():
             #Validar formato del ID antes de pedir la contraseña
             if not auth._id_valido(user_id):
                 continue
-            #Comprobar si el usuario existe antes de pedir contraseña
-            if auth.repositorio.obtener_hash(user_id) is None:
-                logging.error(f"[AUTH] El usuario '{user_id}' no existe.")
-                continue
 
             password = getpass.getpass("Contraseña (ej. User1234): ")
             if auth.autenticar(user_id, password):

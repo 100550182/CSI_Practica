@@ -153,6 +153,7 @@ class ServidorBilletes:
         try:
             simetryc_key = self._abrir_sesion(clave_cifrada)
         except ValueError:
+            logging.error("[SERVIDOR] Fallo en descifrado asimétrico RSA-OAEP: clave de sesión corrupta o cifrada con clave pública incorrecta.")
             raise ValueError("Fallo al descifrar la clave simétrica del cliente.")
         
         #Consultar los billetes en la base de datos
@@ -234,15 +235,21 @@ class ClienteTerminal:
             server_cert = x509.load_pem_x509_certificate(f.read())
 
         #Verificar que el certificado del servidor fue hecho por la CA
-        server_cert.verify_directly_issued_by(ca_cert)
+        try:
+            server_cert.verify_directly_issued_by(ca_cert)
+        except InvalidSignature:
+            logging.critical("[Cliente] ALERTA PKI: La firma del certificado del servidor no pertenece a la CA de confianza.")
+            raise
 
         #Verificar periodo de validez
         now = datetime.datetime.now(datetime.timezone.utc)
         if not (server_cert.not_valid_before_utc <= now <= server_cert.not_valid_after_utc):
+            logging.error(f"[Cliente] Certificado X.509 caducado o aún no válido (expira: {server_cert.not_valid_after_utc}).")
             raise ValueError("El certificado del servidor ha caducado o aún no es válido.")
         #Verificar la identidad
         cn = server_cert.subject.get_attributes_for_oid(NameOID.COMMON_NAME)[0].value
         if cn != self.dominio_esperado:
+            logging.error(f"[Cliente] Suplantación de dominio: se esperaba '{self.dominio_esperado}' pero el certificado pertenece a '{cn}'.")
             raise ValueError(f"Identidad no coincide: esperado '{self.dominio_esperado}', recibido '{cn}'.")
         
         logging.info(f"[Cliente] Certificado X.509 de '{cn}' verificado contra '{self.ca_cert_file}'.")
@@ -260,7 +267,11 @@ class ClienteTerminal:
     def _descifrar_respuesta(self, simetric_key: bytes, nonce: bytes, datos_cifrados: bytes):
         #Verificar el MAC y descifrar los datos
         descifrador = AESGCM(simetric_key)
-        mensaje = descifrador.decrypt(nonce, datos_cifrados, None)
+        try:
+            mensaje = descifrador.decrypt(nonce, datos_cifrados, None)
+        except InvalidTag:
+            logging.critical(f"[Cliente] ALERTA DE INTEGRIDAD: Tag AES-{AES_KEY_BITS}-GCM inválido. El mensaje fue alterado en tránsito.")
+            raise
         logging.info(f"[Cliente]Integridad y autenticidad verificadas (Tag AES-{AES_KEY_BITS}-GCM válido).")
         return mensaje
     

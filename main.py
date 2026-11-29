@@ -33,7 +33,7 @@ handler = logging.StreamHandler()
 handler.setFormatter(FormateadorColor("%(asctime)s [%(levelname)s] %(message)s", datefmt="%H:%M:%S"))
 logging.basicConfig(level=logging.INFO, handlers=[handler], force=True)
 
-def inicar_infraestructura():
+def iniciar_infraestructura():
     """Arrancar la PKI, el servidor, la BD y asegurar usuarios de prueba para los billetes"""
     ca = AutoridadCertificadora()
     servidor = ServidorBilletes()
@@ -102,7 +102,7 @@ def menu_sesion_iniciada(usuario_id: str, auth: Autenticador, servidor: Servidor
             print("Opción no válida.")
 
 def main():
-    servidor, cliente, auth = inicar_infraestructura()
+    servidor, cliente, auth = iniciar_infraestructura()
     
     while True:
         print(f"{Color.MORADO_CLARO}\n=========================================={Color.RESET}")

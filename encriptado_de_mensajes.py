@@ -36,13 +36,11 @@ class ServidorBilletes:
                  priv_file: str = "clave_privada.pem",
                  pub_file: str = "clave_publica.pem",
                  env_var: str = "TREN_SERVER_KEY_PWD", 
-                 default_password: bytes = "S3rv3r_M4st3r_K3y#2026!_RSA_R3nf3"
                  ):
         self.db_file = db_file
         self.priv_file = priv_file
         self.pub_file = pub_file
         self.env_var = env_var
-        self.default_password = default_password
 
         self.gestor_firma = GestorClavesFirma()
         self.firmador = FirmadorBilletes(self.gestor_firma)
@@ -52,7 +50,9 @@ class ServidorBilletes:
         self._iniciar_db()  
 
     def _obtener_password(self):
-        pwd = os.environ.get(self.env_var, self.default_password)
+        pwd = os.environ.get(self.env_var)
+        if not pwd:
+            raise EnvironmentError(f"Falta la variable de entorno obligatoria '{self.env_var}' para proteger la clave privada.")
         return pwd.encode("utf-8")
 
     def _iniciar_claves(self):

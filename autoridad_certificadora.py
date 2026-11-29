@@ -17,17 +17,17 @@ class AutoridadCertificadora:
                 priv_file: str = "ca_privada.pem", 
                 cert_file: str = "ca_certificado.pem",
                 env_var: str = "TREN_CA_KEY_PWD", 
-                default_password: bytes = "C4_R00t_M4st3r_K3y#2026!_X509_R3nf3",
                 rsa_key_size: int = 2048):
         self.priv_file = priv_file
         self.cert_file = cert_file
         self.env_var = env_var
-        self.default_password = default_password
         self.rsa_key_size = rsa_key_size
         self._iniciar_ca()
 
     def _obtener_password(self):
-        pwd = os.environ.get(self.env_var, self.default_password)
+        pwd = os.environ.get(self.env_var)
+        if not pwd:
+            raise EnvironmentError(f"Falta la variable de entorno obligatoria '{self.env_var}' para proteger la clave de la CA.")
         return pwd.encode("utf-8")
 
     def _iniciar_ca(self):

@@ -21,16 +21,16 @@ class GestorClavesFirma:
         pub_file: str = "firma_publica.pem",
         curva: ec.EllipticCurve = ec.SECP256R1(),   #Utilizada en ECDSA
         env_var: str = "TREN_SIGN_KEY_PWD",
-        default_pwd: str = "ClaveFirmaDevTemporal2026!",
     ):
         self.priv_file = priv_file
         self.pub_file = pub_file
         self.curva = curva
         self.env_var = env_var
-        self.default_pwd = default_pwd
 
     def _obtener_password(self) -> bytes:
-        pwd = os.environ.get(self.env_var, self.default_pwd)
+        pwd = os.environ.get(self.env_var)
+        if not pwd:
+            raise EnvironmentError(f"Falta la variable de entorno obligatoria '{self.env_var}' para proteger la clave de firma.")
         return pwd.encode("utf-8")
 
     def inicializar(self) -> bool:

@@ -41,9 +41,13 @@ handler.setFormatter(FormateadorColor("%(asctime)s [%(levelname)s] %(message)s",
 logging.basicConfig(level=logging.INFO, handlers=[handler], force=True)
 
 class PruebasSeguridad(unittest.TestCase):
-    """Batería de pruebas de calidad y seguridad criptográfica (CP-01 a CP-10)."""
+    """Batería de pruebas de calidad y seguridad criptográfica (CP-01 a CP-14)."""
     def setUp(self):
         """Crea un entorno limpio y aislado en disco antes de cada caso de prueba."""
+        os.environ["TREN_CA_KEY_PWD"] = "test_ca_pwd_2026"
+        os.environ["TREN_SERVER_KEY_PWD"] = "test_server_pwd_2026"
+        os.environ["TREN_SIGN_KEY_PWD"] = "test_sign_pwd_2026"
+
         self.temp_dir = tempfile.TemporaryDirectory()
         self.base = self.temp_dir.name
 
@@ -218,16 +222,21 @@ class PruebasSeguridad(unittest.TestCase):
 
         with self.assertRaises(InvalidTag):
             self.cliente._descifrar_respuesta(sym_key, nonce, bytes(ciphertext_alterado))
+            
     def test_cp10(self):
         """CP-10: Imposibilidad de descifrar clave privada .pem con contraseña errónea."""
-        gestor_intruso = GestorClavesFirma(
-            priv_file=self.sign_priv,
-            pub_file=self.sign_pub,
-            env_var="VAR_INEXISTENTE_TEST",
-            default_pwd="PasswordIncorrecta123!",
-        )
-        clave_cargada = gestor_intruso.cargar_privada()
-        self.assertIsNone(clave_cargada) 
+        os.environ["VAR_INTRUSO_TEST"] = "PasswordIncorrecta123!"
+
+        try:
+            gestor_intruso = GestorClavesFirma(
+                priv_file=self.sign_priv,
+                pub_file=self.sign_pub,
+                env_var="VAR_INTRUSO_TEST",
+            )
+            clave_cargada = gestor_intruso.cargar_privada()
+            self.assertIsNone(clave_cargada) 
+        finally:
+            os.environ.pop("VAR_INTRUSO_TEST", None)
 
     def test_cp11(self):
         """CP-11: Dos usuarios con la misma contraseña generan hashes bcrypt distintos (salt único)."""

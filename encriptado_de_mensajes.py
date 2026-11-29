@@ -35,6 +35,8 @@ class ServidorBilletes:
                  db_file: str = "DataBase.db",
                  priv_file: str = "clave_privada.pem",
                  pub_file: str = "clave_publica.pem",
+                 sign_priv_file: str = "firma_privada.pem",
+                 sign_pub_file: str = "firma_publica.pem",
                  env_var: str = "TREN_SERVER_KEY_PWD", 
                  ):
         self.db_file = db_file
@@ -42,7 +44,7 @@ class ServidorBilletes:
         self.pub_file = pub_file
         self.env_var = env_var
 
-        self.gestor_firma = GestorClavesFirma()
+        self.gestor_firma = GestorClavesFirma(priv_file=sign_priv_file, pub_file=sign_pub_file)
         self.firmador = FirmadorBilletes(self.gestor_firma)
 
         self._iniciar_claves()

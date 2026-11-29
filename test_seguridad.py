@@ -67,21 +67,9 @@ class PruebasSeguridad(unittest.TestCase):
             db_file=self.db_path,
             priv_file=self.server_priv,
             pub_file=self.server_pub,
+            sign_priv_file=self.sign_priv,
+            sign_pub_file=self.sign_pub
         )
-
-        #Reconfigurar las firmas
-        self.servidor.gestor_firma = GestorClavesFirma(
-            priv_file=self.sign_priv, pub_file=self.sign_pub
-        )
-        self.servidor.gestor_firma.inicializar()
-        self.servidor.firmador.gestor_claves = self.servidor.gestor_firma
-
-        #Re-firmar los billetes de prueba
-        conn = sqlite3.connect(self.db_path)
-        conn.execute("DELETE FROM billetes")
-        conn.commit()
-        conn.close()
-        self.servidor._iniciar_db()
 
         #Emitir certificad válido del servidor y preparar al cliente
         self.ca.emitir_certificado_servidor(self.server_pub, self.server_cert, "Avecrypt.com")

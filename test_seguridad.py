@@ -240,6 +240,9 @@ class PruebasSeguridad(unittest.TestCase):
         hash1 = self.auth.repositorio.obtener_hash(id1)
         hash2 = self.auth.repositorio.obtener_hash(id2)
 
+        logging.info(f"[TEST CP-11] Hash usuario {id1}: {hash1}")
+        logging.info(f"[TEST CP-11] Hash usuario {id2}: {hash2}")
+
         # No se almacena en texto plano, usa formato bcrypt ($2b$12$) y los salts difieren
         self.assertNotEqual(hash1, "ClaveSegura123")
         self.assertTrue(hash1.startswith("$2b$12$"))
